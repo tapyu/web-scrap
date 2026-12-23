@@ -45,6 +45,8 @@ PRPPG_EDITAIS_URL = "https://prppg.ufc.br/pt/editais/"
 DETI_NEWS_FEED_URL = "https://deti.ufc.br/pt/category/noticias/feed/"
 PPGETI_NEWS_FEED_URL = "https://ppgeti.ufc.br/pt/category/noticias/feed/"
 GTEL_OPEN_CALLS_URL = "https://gtel.ufc.br/inscricoes-abertas/"
+# Sites that often time out: a timeout there is logged as a warning and does not fail the run.
+SOURCES_WITH_IGNORED_TIMEOUTS = {"gtel"}
 LESC_FEED_URL = "https://www.lesc-lab.com.br/feed/"
 FCPC_API_URL = "https://api.fcpc.adsr.com.br/candidate-area/selective-process/"
 FCPC_PROCESS_PAGE_URL = "https://centraldeconcursos.fcpc.ufc.br/processo-seletivo/informacoes/{process_id}"
@@ -454,22 +456,31 @@ def save_notices(connection: sqlite3.Connection, notices: list[Notice], run_time
     return new_notices
 
 
-def delete_old_notices(connection: sqlite3.Connection, retention_days: int, run_timestamp: str) -> int:
+def delete_old_notices(
+    connection: sqlite3.Connection, retention_days: int, run_timestamp: str, failed_source_names: set[str]
+) -> int:
     """Delete notices older than `retention_days` that the current run no longer found. Return how many.
 
     A notice's age comes from its publication date, or from when it was first seen when it has
     none. Notices still found on their site are kept even when old: deleting them would only
-    make the next run insert them again as new.
+    make the next run insert them again as new. Notices of sources that failed this run are
+    kept too, since the run could not see whether they are still on their site. A source name
+    such as "progep" matches the stored labels "PROGEP" and "PROGEP - <category>".
     """
     cutoff_date = (datetime.fromisoformat(run_timestamp).date() - timedelta(days=retention_days)).isoformat()
+    failed_source_condition = ""
+    query_parameters: dict[str, str] = {"cutoff_date": cutoff_date, "run_timestamp": run_timestamp}
+    for index, source_name in enumerate(sorted(failed_source_names)):
+        failed_source_condition += f" AND source != :failed_{index} AND source NOT LIKE :failed_{index} || ' - %'"
+        query_parameters[f"failed_{index}"] = source_name.upper()
     with connection:
         cursor = connection.execute(
-            """
+            f"""
             DELETE FROM notices
             WHERE COALESCE(published, first_seen_at) < :cutoff_date
-              AND last_seen_at < :run_timestamp
+              AND last_seen_at < :run_timestamp{failed_source_condition}
             """,
-            {"cutoff_date": cutoff_date, "run_timestamp": run_timestamp},
+            query_parameters,
         )
     return cursor.rowcount
 
@@ -528,18 +539,27 @@ def main():
     session = create_session()
     collected_notices: list[Notice] = []
     has_failed_source = False
+    failed_source_names: set[str] = set()
     for source_name in arguments.sources:
         try:
             collected_notices += COLLECTORS[source_name](session)
+        except requests.Timeout as error:
+            failed_source_names.add(source_name)
+            if source_name in SOURCES_WITH_IGNORED_TIMEOUTS:
+                print(f"[warning] {source_name}: timed out, skipped this run: {error}", file=sys.stderr)
+            else:
+                print(f"[error] {source_name}: {error}", file=sys.stderr)
+                has_failed_source = True
         except (requests.RequestException, ElementTree.ParseError, KeyError, ValueError) as error:
             print(f"[error] {source_name}: {error}", file=sys.stderr)
             has_failed_source = True
+            failed_source_names.add(source_name)
 
     # Every collected notice is stored; the year filter only applies to what is printed.
     run_timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     connection = open_database(arguments.database)
     new_notices = save_notices(connection, collected_notices, run_timestamp)
-    deleted_count = delete_old_notices(connection, arguments.retention_days, run_timestamp)
+    deleted_count = delete_old_notices(connection, arguments.retention_days, run_timestamp, failed_source_names)
 
     if arguments.all_years:
         notices_to_print = collected_notices
