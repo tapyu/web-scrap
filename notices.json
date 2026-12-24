@@ -1,6 +1,14 @@
 [
   {
     "source": "DETI",
+    "title": "Feliz Natal e um Próspero Ano Novo!",
+    "link": "https://deti.ufc.br/pt/2110-2/",
+    "published": "2026-12-22",
+    "summary": "Com a chegada do fim de mais um ano, queremos expressar nosso agradecimento a todos que fazem parte do DETI. Foi um ano de trabalho, aprendizados e desafios compartilhados. Agradecemos a cada um pela dedicação, contribuição e parceria ao longo dessa jornada. Que o novo ano nos traga novas oportunidades, bons projetos e muitas conquistas. […]",
+    "first_seen_at": "2026-12-24T17:28:43+00:00"
+  },
+  {
+    "source": "DETI",
     "title": "Projeto SENTINEL – 1º Lugar do Empreende UFC 2026",
     "link": "https://deti.ufc.br/pt/projeto-sentinel-1o-lugar-do-empreende-ufc-2026/",
     "published": "2026-12-15",
@@ -69,14 +77,6 @@
     "link": "https://deti.ufc.br/pt/vinte-e-quatro-pesquisadores-da-ufc-se-destacam-em-ranking-internacional-de-produtividade-academica-oito-sao-mulheres-sendo-dois-do-departamento-de-engenharia-de-teleinformatica/",
     "published": "2026-05-21",
     "summary": "Os docentes Victor Hugo Costa de Albuquerque (Ciência da Computação) e André Lima Ferrer de Almeida (Ciência da Computação) estão entre os cientistas da UFC destacados em ranking internacional divulgado pela plataforma Research.com o que evidencia a qualidade das pesquisas realizadas e a contribuição acadêmica do Departamento de Engenharia de Teleinformática para o desenvolvimento científico […]",
-    "first_seen_at": "2026-10-15T15:40:00+00:00"
-  },
-  {
-    "source": "DETI",
-    "title": "Processo Seletivo de Agente UFC da Extensão para a Ação Curricular em Comunidades de Saberes.",
-    "link": "https://deti.ufc.br/pt/processo-seletivo-de-agente-ufc-da-extensao-para-a-acao-curricular-em-comunidades-de-saberes/",
-    "published": "2026-03-31",
-    "summary": "O Departamento de Engenharia de Teleinformática (DETI), do Centro de Tecnologia (CT), Universidade Federal do Ceará (UFC), no uso de suas atribuições legais e em conformidade com o Edital no 06/PREX/2025 da Pró-Reitoria de Extensão da UFC, torna público o processo seletivo de Agente UFC da Extensão para a Ação Curricular em Comunidades de Saberes, […]",
     "first_seen_at": "2026-10-15T15:40:00+00:00"
   },
   {
@@ -156,7 +156,7 @@
     "title": "EDITAL Nº 02/BATURITÉ-CCV/UFC - PREFEITURA MUNICIPAL DE BATURITÉ CONCURSO PÚBLICO PARA PROVIMENTO DE CARGOS EFETIVOS DE PROFESSOR DE EDUCAÇÃO BÁSICA",
     "link": "https://centraldeconcursos.fcpc.ufc.br/processo-seletivo/informacoes/31c87f37-2725-4ed6-ab56-53819ad0a087",
     "published": "2026-01-30",
-    "summary": "Concurso Público | Aberto para Recurso, Em andamento | Inscrições: 09/03/2026 10:00 a 06/05/2026 23:59 | Vagas: 60",
+    "summary": "Concurso Público | Em andamento | Inscrições: 09/03/2026 10:00 a 06/05/2026 23:59 | Vagas: 60",
     "first_seen_at": "2026-10-15T15:40:00+00:00"
   },
   {
@@ -164,7 +164,7 @@
     "title": "EDITAL Nº 03/BATURITÉ/CCV/UFC - PREFEITURA MUNICIPAL DE BATURITÉ CONCURSO PÚBLICO PARA PROVIMENTO DE VAGAS NO CARGO DE GUARDA MUNICIPAL",
     "link": "https://centraldeconcursos.fcpc.ufc.br/processo-seletivo/informacoes/f894a886-d3d2-424e-b128-77254364579d",
     "published": "2026-01-30",
-    "summary": "Concurso Público | Aberto para Recurso, Em andamento | Inscrições: 09/03/2026 10:00 a 06/05/2026 23:59 | Vagas: 20",
+    "summary": "Concurso Público | Em andamento | Inscrições: 09/03/2026 10:00 a 06/05/2026 23:59 | Vagas: 20",
     "first_seen_at": "2026-10-15T15:40:00+00:00"
   },
   {
@@ -1241,6 +1241,14 @@
   },
   {
     "source": "PROGRAD",
+    "title": "EDITAL PAIP Nº 43/2026 – Seleção para bolsista de Apoio à Gestão Acadêmica da PROGRAD – Projeto Corredor Cultural Criativo e UFCINFRA",
+    "link": "https://prograd.ufc.br/pt/edital-paip-no-43-2026-selecao-para-bolsista-de-apoio-a-gestao-academica-da-prograd-projeto-corredor-cultural-criativo-e-ufcinfra/",
+    "published": "2026-12-22",
+    "summary": "A Coordenadoria de Acompanhamento Discente (CAD) da Pró‐Reitoria de Graduação da Universidade Federal do Ceará (Prograd/UFC), em consonância com a Resolução nº 08/CEPE, de 26 de abril de 2013 – Anexo Ad Referendum XXII – Programa de Acolhimento e Incentivo à Permanência, e com a Portaria 141, de 3 de maio de 2023, torna público […]",
+    "first_seen_at": "2026-12-24T17:28:43+00:00"
+  },
+  {
+    "source": "PROGRAD",
     "title": "Edital 41/2026 – Seleção de projetos de monitoria de Iniciação à Docência (PID) 2027",
     "link": "https://prograd.ufc.br/pt/edital-41-2026-selecao-de-projetos-de-monitoria-de-iniciacao-a-docencia-pid-2027/",
     "published": "2026-11-09",
@@ -1309,14 +1317,6 @@
     "link": "https://prograd.ufc.br/pt/edital-paip-n-34-2026-selecao-de-bolsistas-de-apoio-a-gestao-academica-da-prograd/",
     "published": "2026-08-26",
     "summary": "Última atualização em 9 de setembro de 2026 A Coordenadoria de Acompanhamento Discente (CAD) da Pró‐Reitoria de Graduação da Universidade Federal do Ceará (Prograd/UFC), em consonância com a Resolução nº 08/CEPE, de 26 de abril de 2013 – Anexo Ad Referendum XXII – Programa de Acolhimento e Incentivo à Permanência (PAIP), e com a Portaria […]",
-    "first_seen_at": "2026-10-15T17:42:01+00:00"
-  },
-  {
-    "source": "PROGRAD",
-    "title": "EDITAL nº 32/2026 – Seleção para estágio não obrigatório na Procuradoria Geral da UFC",
-    "link": "https://prograd.ufc.br/pt/edital-no-32-2026-selecao-para-estagio-nao-obrigatorio-na-procuradoria-geral-da-ufc/",
-    "published": "2026-08-17",
-    "summary": "Última atualização em 18 de setembro de 2026 A Coordenadoria de Estágios da Pró-Reitoria de Graduação da Universidade Federal do Ceará (Prograd/UFC), em conformidade com os ordenamentos básicos da Universidade Federal do Ceará (UFC), divulga, nesta segunda-feira (17), o Edital nº 32/2026, para a seleção de estudantes dos Cursos de Direito, com o objetivo de […]",
     "first_seen_at": "2026-10-15T17:42:01+00:00"
   },
   {
@@ -2132,7 +2132,7 @@
     "title": "Edital 20/2026 - Docente Efetivo",
     "link": "https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/efetivo/editais-vigentes/edital-20-2026/",
     "published": "2026-04-13",
-    "summary": "Docente Efetivo | Atualizado em 2026-08-18",
+    "summary": "Docente Efetivo | Atualizado em 2026-12-23",
     "first_seen_at": "2026-11-17T19:27:20+00:00"
   },
   {
@@ -2156,7 +2156,7 @@
     "title": "Edital 48/2025 - Docente Efetivo",
     "link": "https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/efetivo/editais-vigentes/edital-48-2025/",
     "published": "2025-12-30",
-    "summary": "Docente Efetivo | Atualizado em 2026-12-03",
+    "summary": "Docente Efetivo | Atualizado em 2026-12-23",
     "first_seen_at": "2026-11-17T19:27:20+00:00"
   },
   {
@@ -2188,7 +2188,7 @@
     "title": "Edital 23/2025 - Docente Efetivo",
     "link": "https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/efetivo/editais-vigentes/edital-23-2025/",
     "published": "2025-08-03",
-    "summary": "Docente Efetivo | Atualizado em 2026-10-14",
+    "summary": "Docente Efetivo | Atualizado em 2026-12-23",
     "first_seen_at": "2026-11-17T19:27:20+00:00"
   },
   {
@@ -2637,38 +2637,6 @@
     "link": "https://unilab.edu.br/edital-professor-efetivo-no-15-2026/",
     "published": "2026-11-09",
     "summary": "IEDS – Setor de Estudos: Circuitos Eletroeletrônicos e Sistemas Digitais | ICSA – Setor de Estudos: Contabilidade Societária | ICSA – Setor de Estudos: Contabilidade Tributária e Prática Contábil | ICSA – Setor de Estudos: Fundamentos do Serviço Social, Instrumentalidade e Processo de Trabalho | ICS – Setor de Estudos: Fisiologia Humana | ICS – Setor de Estudos: Anatomia Humana | ICS – Setor de Estudos: Métodos de Imagem | ICS – Setor de Estudos: Histologia e Embriologia Humana | ICS – Setor de Estudos: Neurociências, Cinesiologia e Biomecânica Aplicadas à Terapia Ocupacional | ICS – Setor de Estudos: Nutrição em Saúde Coletiva e Comportamento Alimentar | ICS – Setor de Estudos: Biologia Celular e Molecular, Histologia e Imunologia Básica | ICS – Setor de Estudos: Bioquímica | ICS – Setor de Estudos: Bases Biológicas, Neurociências e Linguagem Aplicadas à Fonoaudiologia | ICS – Setor de Estudos: Bases Morfofuncionais e Oncologia",
-    "first_seen_at": "2026-11-17T19:27:20+00:00"
-  },
-  {
-    "source": "UNILAB",
-    "title": "Edital Nº 14/2026 (ICS)",
-    "link": "https://unilab.edu.br/edital-professor-efetivo-no-14-2026/",
-    "published": "2026-10-01",
-    "summary": "ICS – Setor de Estudos: Avaliação Nutricional e Nutrição Clínica | ICS – Setor de Estudos: Fundamentos da Terapia Ocupacional, Atividades e Recursos Terapêuticos Ocupacionais | ICS – Setor de Estudos: Anatomia Humana e Cirurgia | ICS – Setor de Estudos: Medicina Baseada em Evidências, Epidemiologia e Pesquisa Clínica | ICS – Setor de Estudos: Saúde da Mulher | ICS – Setor de Estudos: Métodos de Imagem | ICS – Setor de Estudos: Saúde da Criança | ICS – Setor de Estudos: Psiquiatria",
-    "first_seen_at": "2026-11-17T19:27:20+00:00"
-  },
-  {
-    "source": "UNILAB",
-    "title": "Edital Nº 08/2026 (ICS)",
-    "link": "https://unilab.edu.br/edital-professor-efetivo-no-08-2026/",
-    "published": "2026-04-24",
-    "summary": "ICS – Setor de Estudos: Gestão Farmacêutica / Deontologia e Legislação Farmacêutica/ Farmacoepidemiologia | ICS – Setor de Estudos: Hematologia / Estágio em Análises Clínicas, Toxicológicas e Bromatológicas | ICS – Setor de Estudos: Saúde Mental e Práticas em Saúde | ICS – Setor de Estudos: Prática Clínica Baseada em Evidências/Epidemiologia e Estatística | ICS – Setor de Estudos: Saúde da Criança | ICS – Setor de Estudos: Semiologia e Saúde do Adulto",
-    "first_seen_at": "2026-11-17T19:27:20+00:00"
-  },
-  {
-    "source": "UNILAB",
-    "title": "Edital N° 50/2025",
-    "link": "https://unilab.edu.br/edital-professor-efetivo-no-50-2025/",
-    "published": "2025-12-18",
-    "summary": "ILL – Setor de Estudos: Português como Língua Adicional (PLA) | IDR – Setor de Estudos: Engenharia de Alimentos | IDR – Setor de Estudos: Ciência e Tecnologia de Alimentos",
-    "first_seen_at": "2026-11-17T19:27:20+00:00"
-  },
-  {
-    "source": "UNILAB",
-    "title": "Edital Nº 37/2025",
-    "link": "https://unilab.edu.br/editalprofessorefetivo37_25/",
-    "published": "2025-07-24",
-    "summary": "",
     "first_seen_at": "2026-11-17T19:27:20+00:00"
   }
 ]
