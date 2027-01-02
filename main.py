@@ -19,11 +19,14 @@ Sources:
     - FIEC (SENAI, SESI, IEL) job openings: https://fiec.selecty.com.br/search
     - Instituto Atlântico job openings: https://atlantico.inhire.app/vagas
     - FUNCAP editais: https://montenegro.funcap.ce.gov.br/sugba/script/con_edt_externo7.php?cnpj=00078007000126
+    - Insight Lab/UFC open positions: https://www.insightlab.ufc.br/vagas/
     - Diário Oficial da União, sections 1 and 3: https://www.in.gov.br/leiturajornal?secao=do1&data=DD-MM-AAAA
 
 The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC, FAIFCE) are read through their RSS
 feeds. PRPPG, GTEL, UNILAB and IFCE keep their notices on a static page, which is parsed as
-HTML. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
+HTML. Insight Lab's positions page is parsed as HTML too, reading only its "Vagas Abertas" tab,
+and each open position's page is read for its profile, deadline and edital (the site's RSS
+feed has news, not positions). INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
 first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
 documents grouped by process on two gov.br pages, and FUNCAP lists its editais' documents
 grouped by edital on one Plataforma Montenegro page: both are parsed as HTML; its main PCI page
@@ -141,6 +144,17 @@ FUNCAP_EDITAIS_URL = "https://montenegro.funcap.ce.gov.br/sugba/script/con_edt_e
 FUNCAP_DAYS_TO_KEEP = 365
 # PROFIX-CE (Programa de Apoio à Fixação de Doutores no Ceará) documents are kept whatever their age.
 FUNCAP_PROFIX_PATTERN = re.compile(r"profix|fixacao de doutores")
+INSIGHTLAB_VACANCIES_URL = "https://www.insightlab.ufc.br/vagas/"
+INSIGHTLAB_OPEN_PANEL_ID = "vagas-abertas"
+# Fields of a position page, each an <h6> label followed by its <p> value, kept in the summary.
+INSIGHTLAB_SUMMARY_FIELDS = (
+    "Função",
+    "Regime de contratação",
+    "Carga Horária",
+    "Você será responsável por",
+    "Procuramos por pessoas",
+    "Requisitos",
+)
 CTI_EDITAIS_PAGES = {
     "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
     "CTI - Editais": "https://www.gov.br/cti/pt-br/assuntos/editais",
@@ -668,6 +682,66 @@ def collect_funcap(session: requests.Session) -> list[Notice]:
     return notices
 
 
+def collect_insightlab(session: requests.Session) -> list[Notice]:
+    """Read the open positions of Insight Lab's "Vagas Abertas" tab and open each position's page.
+
+    The tab is a grid of links to https://www.insightlab.ufc.br/vaga/<slug>/; an empty grid means
+    that there is no open position.
+    """
+    response = session.get(INSIGHTLAB_VACANCIES_URL, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+    open_panel = page.find(id=INSIGHTLAB_OPEN_PANEL_ID)
+    if open_panel is None:
+        raise ValueError(f"No open positions tab (#{INSIGHTLAB_OPEN_PANEL_ID}) found on {INSIGHTLAB_VACANCIES_URL}")
+
+    vacancy_urls = []
+    for vacancy_link in open_panel.select('a[href*="/vaga/"]'):
+        vacancy_url = urljoin(INSIGHTLAB_VACANCIES_URL, vacancy_link["href"])
+        if vacancy_url not in vacancy_urls:
+            vacancy_urls.append(vacancy_url)
+    return [read_insightlab_vacancy(session, vacancy_url) for vacancy_url in vacancy_urls]
+
+
+def read_insightlab_vacancy(session: requests.Session, vacancy_url: str) -> Notice:
+    """Read one Insight Lab position page: its title, publication date, fields, deadline and edital."""
+    response = session.get(vacancy_url, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+    content = page.select_one(".mkdf-content .mkdf-container-inner")
+    if content is None:
+        raise ValueError(f"No position text (.mkdf-content .mkdf-container-inner) found on {vacancy_url}")
+
+    fields = {}
+    for label in content.find_all("h6"):
+        value = label.find_next_sibling("p")
+        if value is not None:
+            fields[label.get_text(" ", strip=True).rstrip(":")] = value.get_text("\n", strip=True)
+    summary_parts = [
+        f"{name}: {fields[name].replace(chr(10), ' ')[:300]}" for name in INSIGHTLAB_SUMMARY_FIELDS if fields.get(name)
+    ]
+    # The deadline is the first dated step of "Etapas de seleção", e.g. "Envio de currículos: 27/10/2026 a
+    # 29/10/2026"; a notice of changed dates may come before it.
+    dated_steps = [
+        step for step in fields.get("Etapas de seleção", "").splitlines() if re.search(r"\d{2}/\d{2}/\d{2,4}", step)
+    ]
+    if dated_steps:
+        summary_parts.append(f"Prazo: {dated_steps[0].lstrip('● ').rstrip(';')}")
+    edital_link = content.find("a", href=re.compile(r"\.pdf$", re.IGNORECASE))
+    if edital_link is not None:
+        summary_parts.append(f"Edital: {urljoin(vacancy_url, edital_link['href'])}")
+
+    title = content.find(["h1", "h2", "h3", "h4"])
+    date_match = re.search(r'"datePublished":"(\d{4}-\d{2}-\d{2})', response.text)
+    return Notice(
+        source="Insight Lab",
+        title=title.get_text(" ", strip=True) if title else fields.get("Função", vacancy_url),
+        link=vacancy_url,
+        published=date_match.group(1) if date_match else "",
+        summary=" | ".join(summary_parts),
+    )
+
+
 def normalize_for_matching(text: str) -> str:
     """Lower-case the text and strip its accents, e.g. "Concurso PÚBLICO" -> "concurso publico"."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
@@ -781,6 +855,7 @@ COLLECTORS = {
     "fiec": collect_fiec,
     "atlantico": collect_atlantico,
     "funcap": collect_funcap,
+    "insightlab": collect_insightlab,
     "dou": collect_dou,
 }
 
