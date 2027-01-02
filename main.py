@@ -15,9 +15,10 @@ Sources:
     - INPE open opportunities: https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos
     - CTI Renato Archer PCI editais: https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais
     - CTI Renato Archer editais: https://www.gov.br/cti/pt-br/assuntos/editais
+    - FAIFCE (IFCE foundation) scholarship editais: https://faifce.ifce.edu.br/editais-bolsas/
     - Diário Oficial da União, sections 1 and 3: https://www.in.gov.br/leiturajornal?secao=do1&data=DD-MM-AAAA
 
-The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC) are read through their RSS
+The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC, FAIFCE) are read through their RSS
 feeds. PRPPG, GTEL, UNILAB and IFCE keep their notices on a static page, which is parsed as
 HTML. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
 first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
@@ -60,6 +61,7 @@ GTEL_OPEN_CALLS_URL = "https://gtel.ufc.br/inscricoes-abertas/"
 # logged as a warning and does not fail the run.
 SOURCES_WITH_IGNORED_OUTAGES = {"gtel", "fcpc"}
 LESC_FEED_URL = "https://www.lesc-lab.com.br/feed/"
+FAIFCE_EDITAIS_FEED_URL = "https://faifce.ifce.edu.br/editais-bolsas/feed/"
 FCPC_API_URL = "https://api.fcpc.adsr.com.br/candidate-area/selective-process/"
 FCPC_PROCESS_PAGE_URL = "https://centraldeconcursos.fcpc.ufc.br/processo-seletivo/informacoes/{process_id}"
 UNILAB_PROFESSOR_EDITAIS_URL = "https://unilab.edu.br/concurso-professor-efetivo/"
@@ -211,6 +213,10 @@ def collect_deti(session: requests.Session) -> list[Notice]:
 
 def collect_ppgeti(session: requests.Session) -> list[Notice]:
     return fetch_rss_notices(session, PPGETI_NEWS_FEED_URL, source="PPGETI")
+
+
+def collect_faifce(session: requests.Session) -> list[Notice]:
+    return fetch_rss_notices(session, FAIFCE_EDITAIS_FEED_URL, source="FAIFCE")
 
 
 def collect_gtel(session: requests.Session) -> list[Notice]:
@@ -555,6 +561,7 @@ COLLECTORS = {
     "fcpc": collect_fcpc,
     "unilab": collect_unilab,
     "ifce": collect_ifce,
+    "faifce": collect_faifce,
     "ufca": collect_ufca,
     "inpe": collect_inpe,
     "cti": collect_cti,
