@@ -154,6 +154,22 @@ FIEC_VACANCY_API_URL = "https://fiec.selecty.com.br/backend/vacancy"
 FIEC_VACANCY_PAGE_URL = "https://fiec.selecty.com.br/vaga/{vacancy_id}"
 FIEC_VACANCIES_PER_PAGE = 50
 FIEC_MAX_PAGES = 20
+FIEC_HOME_URL = "https://fiec.selecty.com.br/"
+FIEC_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Content-Type": "application/json",
+    "Origin": "https://fiec.selecty.com.br",
+    "Referer": "https://fiec.selecty.com.br/",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-origin",
+}
 INHIRE_API_URL = "https://api.inhire.app/job-posts/public/pages"
 ATLANTICO_INHIRE_TENANT = "atlantico"
 # The careers page also accepts a name slug after the job id, but the slug follows the job's
@@ -681,13 +697,19 @@ def collect_cti(session: requests.Session) -> list[Notice]:
 def collect_fiec(session: requests.Session) -> list[Notice]:
     """Read every open FIEC job opening from the Selecty portal's search API, page by page.
 
+    The Selecty API answers 403 to requests that do not look like a real browser. To avoid that,
+    the session first visits the FIEC home page (obtaining the session cookie the site's front end
+    would have) and then sends the search POST with the full browser headers in FIEC_HEADERS.
     The API answers a POST with a JSON body {"page": N, "limit": M}; an empty page ends the list.
     """
     notices = []
+    # Visit the home page first so the session gets the cookies a real browser would have.
+    session.get(FIEC_HOME_URL, headers=FIEC_HEADERS, timeout=REQUEST_TIMEOUT_SECONDS)
     for page_number in range(1, FIEC_MAX_PAGES + 1):
         response = session.post(
             FIEC_VACANCY_API_URL,
             json={"page": page_number, "limit": FIEC_VACANCIES_PER_PAGE},
+            headers=FIEC_HEADERS,
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         response.raise_for_status()
