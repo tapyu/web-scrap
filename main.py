@@ -18,13 +18,15 @@ Sources:
     - FAIFCE (IFCE foundation) scholarship editais: https://faifce.ifce.edu.br/editais-bolsas/
     - FIEC (SENAI, SESI, IEL) job openings: https://fiec.selecty.com.br/search
     - Instituto Atlântico job openings: https://atlantico.inhire.app/vagas
+    - FUNCAP editais: https://montenegro.funcap.ce.gov.br/sugba/script/con_edt_externo7.php?cnpj=00078007000126
     - Diário Oficial da União, sections 1 and 3: https://www.in.gov.br/leiturajornal?secao=do1&data=DD-MM-AAAA
 
 The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC, FAIFCE) are read through their RSS
 feeds. PRPPG, GTEL, UNILAB and IFCE keep their notices on a static page, which is parsed as
 HTML. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
 first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
-documents grouped by process on two gov.br pages, which are parsed as HTML; its main PCI page
+documents grouped by process on two gov.br pages, and FUNCAP lists its editais' documents
+grouped by edital on one Plataforma Montenegro page: both are parsed as HTML; its main PCI page
 (https://www.gov.br/cti/pt-br/programas-de-bolsas/pci) only shows the PCI editais page in a
 tab. The Diário Oficial da União embeds each day's section as JSON in its reading page. From
 its ~500 daily items, section 1 keeps acts that anticipate a concurso before its edital
@@ -134,6 +136,11 @@ ATLANTICO_INHIRE_TENANT = "atlantico"
 # title, which can be edited: the id alone keeps the link, the database key, stable.
 ATLANTICO_JOB_PAGE_URL = "https://atlantico.inhire.app/vagas/{job_id}"
 INHIRE_WORKPLACE_TYPES = {"Remote": "Remoto", "Hybrid": "Híbrido", "OnSite": "Presencial", "On-site": "Presencial"}
+FUNCAP_EDITAIS_URL = "https://montenegro.funcap.ce.gov.br/sugba/script/con_edt_externo7.php?cnpj=00078007000126"
+# The FUNCAP list goes back to 2011: only documents published in the last year are kept.
+FUNCAP_DAYS_TO_KEEP = 365
+# PROFIX-CE (Programa de Apoio à Fixação de Doutores no Ceará) documents are kept whatever their age.
+FUNCAP_PROFIX_PATTERN = re.compile(r"profix|fixacao de doutores")
 CTI_EDITAIS_PAGES = {
     "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
     "CTI - Editais": "https://www.gov.br/cti/pt-br/assuntos/editais",
@@ -619,6 +626,48 @@ def collect_atlantico(session: requests.Session) -> list[Notice]:
     return notices
 
 
+def collect_funcap(session: requests.Session) -> list[Notice]:
+    """Read FUNCAP's editais page: one notice per document (edital, addendum, result...).
+
+    Each edital is a table row with its name, followed by rows with its documents, each with a
+    link to ../edital/<id>.pdf and a "Publicação: YYYY-MM-DD" date. The "Plataforma Montenegro"
+    links under some documents lead to the application system, not to a document, and are skipped.
+    """
+    response = session.get(FUNCAP_EDITAIS_URL, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.content, "html.parser")
+    if page.select_one("td.c58") is None:
+        raise ValueError(f"No edital name (td.c58) found on {FUNCAP_EDITAIS_URL}")
+
+    oldest_date_to_keep = (date.today() - timedelta(days=FUNCAP_DAYS_TO_KEEP)).isoformat()
+    notices = []
+    for document_link in page.select('a[href*="/edital/"]'):
+        edital_cell = document_link.find_previous("td", class_="c58")
+        edital_name = edital_cell.get_text(" ", strip=True) if edital_cell else ""
+        document_name = document_link.get_text(" ", strip=True)
+        date_match = re.search(r"\d{4}-\d{2}-\d{2}", document_link.parent.get_text(" ", strip=True))
+        published = date_match.group(0) if date_match else ""
+        is_profix = bool(FUNCAP_PROFIX_PATTERN.search(normalize_for_matching(f"{edital_name} {document_name}")))
+        if not is_profix and published < oldest_date_to_keep:
+            continue
+        # The edital's own document usually repeats the edital name; prefixing it would double it.
+        is_edital_in_document = normalize_for_matching(edital_name) in normalize_for_matching(document_name)
+        title = document_name if not edital_name or is_edital_in_document else f"{edital_name}: {document_name}"
+        if is_profix and "PROFIX-CE" not in title.upper():
+            title = f"{title} (PROFIX-CE)"
+        notices.append(
+            Notice(
+                source="FUNCAP",
+                title=title,
+                link=urljoin(FUNCAP_EDITAIS_URL, document_link["href"]),
+                published=published,
+                summary=edital_name,
+            )
+        )
+    notices.sort(key=lambda notice: notice.published, reverse=True)
+    return notices
+
+
 def normalize_for_matching(text: str) -> str:
     """Lower-case the text and strip its accents, e.g. "Concurso PÚBLICO" -> "concurso publico"."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
@@ -731,6 +780,7 @@ COLLECTORS = {
     "cti": collect_cti,
     "fiec": collect_fiec,
     "atlantico": collect_atlantico,
+    "funcap": collect_funcap,
     "dou": collect_dou,
 }
 
