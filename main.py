@@ -168,19 +168,20 @@ GREAT_OPEN_TAB_TITLE = "Vagas Abertas"
 GREAT_NO_VACANCY_PATTERN = re.compile(r"n[ãa]o h[áa] vagas", re.IGNORECASE)
 CEV_HOME_URL = "https://www.cev.uece.br/"
 CEV_FEED_URL = "https://www.cev.uece.br/feed/"
-# WordPress categories of the UECE/FUNECE professor selections. "professor-temporario" and
-# "professor-indigena" hold SEDUC selections and are left out.
+# WordPress categories of the UECE/FUNECE professor selections ("professor-temporario" is FUNECE's
+# temporary professor selection). "professor-indigena" holds SEDUC selections and is left out.
 CEV_PROFESSOR_CATEGORY_FEED_URLS = [
     "https://www.cev.uece.br/category/professor-efetivo/feed/",
     "https://www.cev.uece.br/category/professor-substituto/feed/",
     "https://www.cev.uece.br/category/professor-visitante/feed/",
+    "https://www.cev.uece.br/category/professor-temporario/feed/",
 ]
 # Run on the normalized title (see normalize_for_matching) of main-feed posts and home-page concursos.
 CEV_POSITION_PATTERN = re.compile(
-    r"(professor(es)?|prof\.) (efetivo|adjunto|assistente|substituto|visitante)|pesquisador(a|es|as)?\b"
+    r"(professor(es)?|prof\.) (efetivo|adjunto|assistente|substituto|visitante|temporario)|pesquisador(a|es|as)?\b"
 )
 CEV_OTHER_EMPLOYER_PATTERN = re.compile(
-    r"seduc|prefeitura|municip|indigena|temporario|funceme|pmce|cbmce|pcce|seas|itapipoca|taua|caninde"
+    r"seduc|prefeitura|municip|indigena|funceme|pmce|cbmce|pcce|seas|itapipoca|taua|caninde"
 )
 CTI_EDITAIS_PAGES = {
     "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
