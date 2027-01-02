@@ -30,7 +30,9 @@ its ~500 daily items, section 1 keeps acts that anticipate a concurso before its
 (authorizations of concursos or of filling positions, creation or distribution of positions
 and vacancies) and professor/researcher selections; from its ~2,500 daily items, section 3 keeps
 editais of concursos and selections for professor, researcher, tecnologista, engineer, technician
-and science-and-technology analyst positions. No filter by state or field is applied here. The FCPC and FIEC (Selecty) sites are JavaScript apps, so their public JSON APIs are
+and science-and-technology analyst positions. ITA (www.ita.br) sits behind a Cloudflare
+challenge that refuses scripts, so its concursos for professor, researcher, tecnologista and
+technician are caught in section 3 of the Diário Oficial instead. No filter by state or field is applied here. The FCPC and FIEC (Selecty) sites are JavaScript apps, so their public JSON APIs are
 queried directly. UFCA lists
 its editais as WordPress subpages, which are read through the WordPress REST API.
 
@@ -99,6 +101,8 @@ DOU_SECTION_3_POSITION_PATTERN = re.compile(
     DOU_ACADEMIC_POSITION_PATTERN.pattern
     + r"|tecnologistas?\b|engenheir[oa]s?\b|analistas? em ciencia e tecnologia"
     + r"|tecnicos?[- ]administrativ|tecnic[oa]s? de laboratorio|tecnic[oa]s? em (ciencia|tecnologia|assuntos educacionais)"
+    # Technicians of the technological development career, as in ITA's "Edital n 4/ITA/2025".
+    + r"|tecnic[oa]s? da carreira de desenvolvimento tecnologico"
 )
 # Section 1: an act that authorizes a concurso or the filling of positions ("Autoriza a realizacao
 # de concurso publico para o provimento de cargos...").
