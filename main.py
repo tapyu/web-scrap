@@ -13,6 +13,7 @@ Sources:
     - IFCE "Trabalhe no IFCE" selections: https://portal.ifce.edu.br/processos-seletivos/buscar/?tipo=3
     - UFCA professor editais: https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/
     - INPE open opportunities: https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos
+    - LNA (Laboratório Nacional de Astrofísica) opportunities: https://www.gov.br/lna/pt-br/assuntos/oportunidades
     - CTI Renato Archer PCI editais: https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais
     - CTI Renato Archer editais: https://www.gov.br/cti/pt-br/assuntos/editais
     - FAIFCE (IFCE foundation) scholarship editais: https://faifce.ifce.edu.br/editais-bolsas/
@@ -33,7 +34,8 @@ feed has news, not positions). GREat's positions page is parsed as HTML, reading
 city halls); its professor categories' RSS feeds and its main feed, filtered to UECE/FUNECE
 professor and researcher selections, are read, along with the concursos listed on its home page,
 so a concurso is still found after its posts leave the feeds. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
-first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
+first page (newest 20 items) is parsed as HTML. LNA lists its calls in a gov.br (Plone) table,
+not in date order; the calls changed in the last year are kept and each one's page is read. CTI Renato Archer lists its editais as
 documents grouped by process on two gov.br pages, and FUNCAP lists its editais' documents
 grouped by edital on one Plataforma Montenegro page: both are parsed as HTML; its main PCI page
 (https://www.gov.br/cti/pt-br/programas-de-bolsas/pci) only shows the PCI editais page in a
@@ -95,6 +97,17 @@ UFCA_PAGES_API_URL = "https://www.ufca.edu.br/wp-json/wp/v2/pages"
 UFCA_PROFESSOR_PAGE_ID = 3578  # https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/
 UFCA_CURRENT_EDITAIS_TITLE = "Editais Vigentes"
 INPE_OPPORTUNITIES_URL = "https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos"
+LNA_OPPORTUNITIES_URL = "https://www.gov.br/lna/pt-br/assuntos/oportunidades"
+# The LNA list goes back to 2020: only items modified in the last year are kept.
+LNA_DAYS_TO_KEEP = 365
+# An old page inside the list, with the positions of 2020 to 2022.
+LNA_OLD_OPPORTUNITIES_URL = "https://www.gov.br/lna/pt-br/assuntos/oportunidades/oportunidades"
+# Run on the normalized title (see normalize_for_matching): director selections and
+# undergraduate research (IC) scholarships are skipped.
+LNA_SKIPPED_TITLE_PATTERN = re.compile(r"diretor|\bic\b|iniciacao cientifica")
+LNA_REGISTRATION_PATTERN = re.compile(
+    r"inscri[çc][õo]es[^.]{0,40}?\bde (\d{2}/\d{2}/\d{4}) a (\d{2}/\d{2}/\d{4})", re.IGNORECASE
+)
 DOU_SECTION_URL = "https://www.in.gov.br/leiturajornal?secao={section}&data={date}"  # date as DD-MM-YYYY
 DOU_SECTIONS = {"do1": "DOU - Seção 1", "do3": "DOU - Seção 3"}
 DOU_ARTICLE_URL = "https://www.in.gov.br/web/dou/-/{url_title}"
@@ -531,6 +544,86 @@ def collect_inpe(session: requests.Session) -> list[Notice]:
             )
         )
     return notices
+
+
+def collect_lna(session: requests.Session) -> list[Notice]:
+    """Read the LNA opportunities table and open the page of each call modified in the last year.
+
+    Each table row has a title, a type ("Página" or "Link") and a modification date. "Link" rows
+    only redirect to another row and are skipped, as are the old "Oportunidades" page, director
+    selections and IC scholarships.
+    """
+    response = session.get(LNA_OPPORTUNITIES_URL, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+    table = page.select_one("table.listing")
+    if table is None:
+        raise ValueError(f"No opportunities table (table.listing) found on {LNA_OPPORTUNITIES_URL}")
+
+    oldest_date_to_keep = (date.today() - timedelta(days=LNA_DAYS_TO_KEEP)).isoformat()
+    notices = []
+    for row in table.select("tbody tr"):
+        cells = row.find_all("td")
+        item_link = row.find("a", href=True)
+        if len(cells) < 3 or item_link is None:
+            continue
+        item_url = urljoin(LNA_OPPORTUNITIES_URL, item_link["href"]).rstrip("/")
+        item_type = cells[1].get_text(" ", strip=True)
+        modified = parse_brazilian_date(cells[2].get_text(" ", strip=True))
+        if (
+            item_type != "Página"
+            or item_url == LNA_OLD_OPPORTUNITIES_URL
+            or modified < oldest_date_to_keep
+            or LNA_SKIPPED_TITLE_PATTERN.search(normalize_for_matching(item_link.get_text(" ", strip=True)))
+        ):
+            continue
+        notices.append(read_lna_call(session, item_url, modified))
+    notices.sort(key=lambda notice: notice.published, reverse=True)
+    return notices
+
+
+def read_lna_call(session: requests.Session, call_url: str, modified: str) -> Notice:
+    """Read one LNA call page: its full title, publication date, registration period, profiles and editais."""
+    response = session.get(call_url, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+    content = page.select_one("#content-core")
+    if content is None:
+        raise ValueError(f"No call text (#content-core) found on {call_url}")
+    content_text = content.get_text(" ", strip=True)
+
+    # The registration period comes first: the task that reads the database uses it to tell
+    # whether the call is still open. A call without one starts with its opening text instead.
+    registration_match = LNA_REGISTRATION_PATTERN.search(content_text)
+    summary_parts = [
+        f"Inscrições: {registration_match.group(1)} a {registration_match.group(2)}"
+        if registration_match
+        else content_text[:300]
+    ]
+    profiles_heading = content.find(["h2", "h3"], string=re.compile(r"^\s*Perfis\s*$"))
+    if profiles_heading is not None:
+        profiles = []
+        for element in profiles_heading.find_all_next(["h2", "li"]):
+            if element.name == "h2":
+                break
+            profiles.append(element.get_text(" ", strip=True))
+        if profiles:
+            summary_parts.append(f"Perfis: {'; '.join(profiles)}")
+    for document_link in content.find_all("a", href=re.compile(r"\.pdf$", re.IGNORECASE)):
+        if "edital" in normalize_for_matching(document_link.get_text(" ", strip=True)):
+            summary_parts.append(f"Edital: {urljoin(call_url, document_link['href'])}")
+
+    title = page.select_one("h1.documentFirstHeading")
+    published_date = page.select_one(".documentPublished")
+    return Notice(
+        source="LNA",
+        title=title.get_text(" ", strip=True) if title else call_url,
+        link=call_url,
+        # Plone pages show "Publicado em DD/MM/YYYY"; a page without it falls back to the list's
+        # modification date, the only other date available.
+        published=(parse_brazilian_date(published_date.get_text(" ", strip=True)) if published_date else "") or modified,
+        summary=" | ".join(summary_parts),
+    )
 
 
 def parse_brazilian_date(text: str) -> str:
@@ -977,6 +1070,7 @@ COLLECTORS = {
     "faifce": collect_faifce,
     "ufca": collect_ufca,
     "inpe": collect_inpe,
+    "lna": collect_lna,
     "cti": collect_cti,
     "fiec": collect_fiec,
     "atlantico": collect_atlantico,
