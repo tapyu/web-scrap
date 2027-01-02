@@ -26,6 +26,7 @@ leave a feed are not lost and new ones can be told apart from those already seen
 
 import argparse
 import json
+import os
 import re
 import sqlite3
 import ssl
@@ -47,8 +48,9 @@ PRPPG_EDITAIS_URL = "https://prppg.ufc.br/pt/editais/"
 DETI_NEWS_FEED_URL = "https://deti.ufc.br/pt/category/noticias/feed/"
 PPGETI_NEWS_FEED_URL = "https://ppgeti.ufc.br/pt/category/noticias/feed/"
 GTEL_OPEN_CALLS_URL = "https://gtel.ufc.br/inscricoes-abertas/"
-# Sites that often time out: a timeout there is logged as a warning and does not fail the run.
-SOURCES_WITH_IGNORED_TIMEOUTS = {"gtel"}
+# Unstable sites: when they are down (timeout, connection failure or 5xx server error), this is
+# logged as a warning and does not fail the run.
+SOURCES_WITH_IGNORED_OUTAGES = {"gtel", "fcpc"}
 LESC_FEED_URL = "https://www.lesc-lab.com.br/feed/"
 FCPC_API_URL = "https://api.fcpc.adsr.com.br/candidate-area/selective-process/"
 FCPC_PROCESS_PAGE_URL = "https://centraldeconcursos.fcpc.ufc.br/processo-seletivo/informacoes/{process_id}"
@@ -552,6 +554,26 @@ def print_notices(notices: list[Notice], max_summary_length: int = 200) -> None:
         print(f"\n[{notice.published or '----------'}] {notice.title}\n  {notice.link}\n  {summary}")
 
 
+def print_warning(message: str) -> None:
+    """Print a warning; on GitHub Actions, as a workflow command so it shows as a yellow annotation."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # Workflow command values must escape %, CR and LF.
+        escaped_message = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::warning::{escaped_message}", file=sys.stderr)
+    else:
+        print(f"[warning] {message}", file=sys.stderr)
+
+
+def is_site_outage(error: requests.RequestException) -> bool:
+    """Tell whether a request error means the site is down: a timeout, a failed connection or a 5xx reply.
+
+    A 4xx reply is not an outage: it usually means the page moved, which needs a fix here.
+    """
+    if isinstance(error, requests.HTTPError):
+        return error.response is not None and error.response.status_code >= 500
+    return isinstance(error, (requests.Timeout, requests.ConnectionError))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
@@ -580,10 +602,10 @@ def main():
     for source_name in arguments.sources:
         try:
             collected_notices += COLLECTORS[source_name](session)
-        except requests.Timeout as error:
+        except (requests.Timeout, requests.ConnectionError, requests.HTTPError) as error:
             failed_source_names.add(source_name)
-            if source_name in SOURCES_WITH_IGNORED_TIMEOUTS:
-                print(f"[warning] {source_name}: timed out, skipped this run: {error}", file=sys.stderr)
+            if source_name in SOURCES_WITH_IGNORED_OUTAGES and is_site_outage(error):
+                print_warning(f"{source_name}: site down, skipped this run: {error}")
             else:
                 print(f"[error] {source_name}: {error}", file=sys.stderr)
                 has_failed_source = True
