@@ -24,9 +24,12 @@ HTML. INPE lists its open scholarships and selections on a gov.br (Plone) page, 
 first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
 documents grouped by process on two gov.br pages, which are parsed as HTML; its main PCI page
 (https://www.gov.br/cti/pt-br/programas-de-bolsas/pci) only shows the PCI editais page in a
-tab. The Diário Oficial da União embeds each day's section as JSON in its reading page; only
-professor or researcher selections are kept from the ~500 (section 1) and ~2,500 (section 3)
-daily items. The FCPC site is a JavaScript app, so its public JSON API is queried directly. UFCA lists
+tab. The Diário Oficial da União embeds each day's section as JSON in its reading page. From
+its ~500 daily items, section 1 keeps acts that anticipate a concurso before its edital
+(authorizations of concursos or of filling positions, creation or distribution of positions
+and vacancies) and professor/researcher selections; from its ~2,500 daily items, section 3 keeps
+editais of concursos and selections for professor, researcher, tecnologista, engineer, technician
+and science-and-technology analyst positions. No filter by state or field is applied here. The FCPC site is a JavaScript app, so its public JSON API is queried directly. UFCA lists
 its editais as WordPress subpages, which are read through the WordPress REST API.
 
 Every collected notice is kept in a SQLite database, keyed by its link, so notices that
@@ -41,6 +44,7 @@ import sqlite3
 import ssl
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -74,18 +78,45 @@ UFCA_PROFESSOR_PAGE_ID = 3578  # https://www.ufca.edu.br/admissao/concursos-e-se
 UFCA_CURRENT_EDITAIS_TITLE = "Editais Vigentes"
 INPE_OPPORTUNITIES_URL = "https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos"
 DOU_SECTION_URL = "https://www.in.gov.br/leiturajornal?secao={section}&data={date}"  # date as DD-MM-YYYY
-# Section code -> (source label, whether only editais are kept). Section 3 publishes the editais
-# of selections among thousands of contracts and bids, so it is narrowed to editais. Section 1
-# publishes selections as portarias (authorizations, final results), so every type is kept there.
-DOU_SECTIONS = {"do1": ("DOU - Seção 1", False), "do3": ("DOU - Seção 3", True)}
+DOU_SECTIONS = {"do1": "DOU - Seção 1", "do3": "DOU - Seção 3"}
 DOU_ARTICLE_URL = "https://www.in.gov.br/web/dou/-/{url_title}"
 # Days read on each run, today included: covers weekends and a missed run.
 DOU_DAYS_TO_READ = 3
-# An item is kept when it names a selection and a professor or researcher position (and, in
-# section 3, is an edital other than a notification). Only the item's opening text is available, so a match further
-# down the edital is missed.
-DOU_SELECTION_PATTERN = re.compile(r"concurso p[úu]blico|processo seletivo", re.IGNORECASE)
-DOU_POSITION_PATTERN = re.compile(r"professor|docente|magist[ée]rio|pesquisador", re.IGNORECASE)
+# The patterns below run on the item's title, opening text and issuing body (hierarchyStr), in
+# lower case and without accents (see normalize_for_matching), so "Concurso Público" and
+# "CONCURSOS PUBLICOS" match alike. Only the opening text of each item is available, so a match
+# further down the act is missed.
+DOU_SELECTION_PATTERN = re.compile(
+    r"concursos? publicos?|process[oa]s? seletiv[oa]s?|selec(ao|oes) public[ao]s?|selec(ao|oes) simplificad[ao]s?"
+)
+DOU_ACADEMIC_POSITION_PATTERN = re.compile(r"professor(a|es|as)?\b|docentes?\b|magisterio|pesquisador(a|es|as)?\b")
+# Section 3 also looks for technical and engineering positions. A bare "tecnico" is avoided, since
+# it also appears in bids ("qualificacao tecnica") and in admissions to technical courses; only
+# the technician career names are kept.
+DOU_SECTION_3_POSITION_PATTERN = re.compile(
+    DOU_ACADEMIC_POSITION_PATTERN.pattern
+    + r"|tecnologistas?\b|engenheir[oa]s?\b|analistas? em ciencia e tecnologia"
+    + r"|tecnicos?[- ]administrativ|tecnic[oa]s? de laboratorio|tecnic[oa]s? em (ciencia|tecnologia|assuntos educacionais)"
+)
+# Section 1: an act that authorizes a concurso or the filling of positions ("Autoriza a realizacao
+# de concurso publico para o provimento de cargos...").
+DOU_AUTHORIZATION_PATTERN = re.compile(
+    r"autoriz\w*\b[^.;]{0,60}\b(concursos? publicos?|provimento d[eo]s? (\d[\d.]* )?(cargos|vagas))"
+)
+# Section 1: an act that creates, distributes or redistributes positions or vacancies. Commission
+# posts and bonuses ("cargos de direcao", "cargos em comissao") are not concurso positions.
+DOU_POSITION_CREATION_PATTERN = re.compile(
+    r"\b(cri\w*|distribu\w*|redistribu\w*|remaneja\w*|amplia\w*)\b[^.;]{0,80}\b(\d[\d.]* )?(cargos|vagas)\b"
+    r"(?! de direcao| em comissao| comissionad)"
+    r"|quantitativo de (cargos|vagas)|banco de professor-equivalente|quadro de referencia dos servidores"
+)
+# Section 1: an act that only appoints, or authorizes appointing, those approved in a concurso
+# already held, or extends its validity. Such an act is dropped unless it also authorizes a new
+# concurso.
+DOU_APPOINTMENT_ONLY_PATTERN = re.compile(
+    r"autoriz\w* (a )?nomeac|nomeac\w* d[eo]s? candidatos aprovados|prorrog\w* (o )?prazo de validade"
+)
+DOU_NEW_CONCURSO_PATTERN = re.compile(r"realizacao de concursos?")
 CTI_EDITAIS_PAGES = {
     "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
     "CTI - Editais": "https://www.gov.br/cti/pt-br/assuntos/editais",
@@ -488,24 +519,57 @@ def collect_cti(session: requests.Session) -> list[Notice]:
     return notices
 
 
-def collect_dou(session: requests.Session) -> list[Notice]:
-    """Read the Diário Oficial da União sections 1 and 3 of the last days and keep professor/researcher selections.
+def normalize_for_matching(text: str) -> str:
+    """Lower-case the text and strip its accents, e.g. "Concurso PÚBLICO" -> "concurso publico"."""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
 
-    The reading page embeds the day's items as JSON in a <script id="params"> tag; a day without
-    an edition (weekends, holidays) has no items.
+
+def is_relevant_dou_item(item: dict, section_code: str) -> bool:
+    """Tell whether a DOU item should be kept.
+
+    Section 1 anticipates concursos before their edital: it keeps acts that authorize a concurso
+    or the filling of positions, acts that create, distribute or redistribute positions or
+    vacancies, and any act naming a selection for a professor or researcher position. Acts that
+    only appoint those approved in a concurso already held are dropped, unless they name a
+    professor or researcher selection.
+
+    Section 3 finds editais already published: it keeps editais (not notifications) naming a
+    concurso or selection for a professor, researcher, tecnologista, engineer, technician or
+    science-and-technology analyst position.
+    """
+    matching_text = normalize_for_matching(" ".join((item["title"], item["content"], item["hierarchyStr"])))
+    has_selection = DOU_SELECTION_PATTERN.search(matching_text) is not None
+    if section_code == "do3":
+        is_edital = item["artType"].startswith("Edital") and item["artType"] != "Edital de Notificação"
+        return is_edital and has_selection and DOU_SECTION_3_POSITION_PATTERN.search(matching_text) is not None
+
+    if has_selection and DOU_ACADEMIC_POSITION_PATTERN.search(matching_text):
+        return True
+    is_authorization_or_creation = bool(
+        DOU_AUTHORIZATION_PATTERN.search(matching_text) or DOU_POSITION_CREATION_PATTERN.search(matching_text)
+    )
+    is_appointment_only = bool(
+        DOU_APPOINTMENT_ONLY_PATTERN.search(matching_text) and not DOU_NEW_CONCURSO_PATTERN.search(matching_text)
+    )
+    return is_authorization_or_creation and not is_appointment_only
+
+
+def collect_dou(session: requests.Session) -> list[Notice]:
+    """Read the Diário Oficial da União sections 1 and 3 of the last days and keep the relevant acts.
+
+    See is_relevant_dou_item for what each section keeps. The reading page embeds the day's items
+    as JSON in a <script id="params"> tag; a day without an edition (weekends, holidays) has no items.
     """
     notices = []
-    for section_code, (source, is_edital_required) in DOU_SECTIONS.items():
+    for section_code, source in DOU_SECTIONS.items():
         for days_ago in range(DOU_DAYS_TO_READ):
             edition_date = date.today() - timedelta(days=days_ago)
-            notices += read_dou_section_day(session, section_code, source, is_edital_required, edition_date)
+            notices += read_dou_section_day(session, section_code, source, edition_date)
     return notices
 
 
-def read_dou_section_day(
-    session: requests.Session, section_code: str, source: str, is_edital_required: bool, edition_date: date
-) -> list[Notice]:
-    """Read one day of one DOU section and return its professor/researcher selections."""
+def fetch_dou_section_items(session: requests.Session, section_code: str, edition_date: date) -> list[dict]:
+    """Return every item of one day of one DOU section, as the reading page embeds them."""
     response = session.get(
         DOU_SECTION_URL.format(section=section_code, date=edition_date.strftime("%d-%m-%Y")),
         timeout=REQUEST_TIMEOUT_SECONDS,
@@ -515,14 +579,14 @@ def read_dou_section_day(
     params_script = page.find("script", id="params")
     if params_script is None:
         raise ValueError(f"DOU {section_code} page of {edition_date} has no embedded items")
+    return json.loads(params_script.string).get("jsonArray", [])
 
+
+def read_dou_section_day(session: requests.Session, section_code: str, source: str, edition_date: date) -> list[Notice]:
+    """Read one day of one DOU section and return its relevant acts as notices."""
     notices = []
-    for item in json.loads(params_script.string).get("jsonArray", []):
-        item_text = item["content"]
-        is_edital = item["artType"].startswith("Edital") and item["artType"] != "Edital de Notificação"
-        if is_edital_required and not is_edital:
-            continue
-        if not (DOU_SELECTION_PATTERN.search(item_text) and DOU_POSITION_PATTERN.search(item_text)):
+    for item in fetch_dou_section_items(session, section_code, edition_date):
+        if not is_relevant_dou_item(item, section_code):
             continue
         hierarchy = item["hierarchyList"]
         institution_name = hierarchy[1] if len(hierarchy) > 1 else item["hierarchyStr"]
@@ -532,7 +596,7 @@ def read_dou_section_day(
                 title=f"{institution_name}: {item['title']}",
                 link=DOU_ARTICLE_URL.format(url_title=item["urlTitle"]),
                 published=parse_brazilian_date(item["pubDate"]),
-                summary=item_text,
+                summary=item["content"],
             )
         )
     return notices
