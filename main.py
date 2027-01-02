@@ -17,6 +17,7 @@ Sources:
     - CTI Renato Archer editais: https://www.gov.br/cti/pt-br/assuntos/editais
     - FAIFCE (IFCE foundation) scholarship editais: https://faifce.ifce.edu.br/editais-bolsas/
     - FIEC (SENAI, SESI, IEL) job openings: https://fiec.selecty.com.br/search
+    - Instituto Atlântico job openings: https://atlantico.inhire.app/vagas
     - Diário Oficial da União, sections 1 and 3: https://www.in.gov.br/leiturajornal?secao=do1&data=DD-MM-AAAA
 
 The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC, FAIFCE) are read through their RSS
@@ -32,8 +33,8 @@ and vacancies) and professor/researcher selections; from its ~2,500 daily items,
 editais of concursos and selections for professor, researcher, tecnologista, engineer, technician
 and science-and-technology analyst positions. ITA (www.ita.br) sits behind a Cloudflare
 challenge that refuses scripts, so its concursos for professor, researcher, tecnologista and
-technician are caught in section 3 of the Diário Oficial instead. No filter by state or field is applied here. The FCPC and FIEC (Selecty) sites are JavaScript apps, so their public JSON APIs are
-queried directly. UFCA lists
+technician are caught in section 3 of the Diário Oficial instead. No filter by state or field is applied here. The FCPC, FIEC (Selecty) and Instituto Atlântico (InHire) sites are JavaScript apps, so their
+public JSON APIs are queried directly. UFCA lists
 its editais as WordPress subpages, which are read through the WordPress REST API.
 
 Every collected notice is kept in a SQLite database, keyed by its link, so notices that
@@ -127,6 +128,12 @@ FIEC_VACANCY_API_URL = "https://fiec.selecty.com.br/backend/vacancy"
 FIEC_VACANCY_PAGE_URL = "https://fiec.selecty.com.br/vaga/{vacancy_id}"
 FIEC_VACANCIES_PER_PAGE = 50
 FIEC_MAX_PAGES = 20
+INHIRE_API_URL = "https://api.inhire.app/job-posts/public/pages"
+ATLANTICO_INHIRE_TENANT = "atlantico"
+# The careers page also accepts a name slug after the job id, but the slug follows the job's
+# title, which can be edited: the id alone keeps the link, the database key, stable.
+ATLANTICO_JOB_PAGE_URL = "https://atlantico.inhire.app/vagas/{job_id}"
+INHIRE_WORKPLACE_TYPES = {"Remote": "Remoto", "Hybrid": "Híbrido", "OnSite": "Presencial", "On-site": "Presencial"}
 CTI_EDITAIS_PAGES = {
     "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
     "CTI - Editais": "https://www.gov.br/cti/pt-br/assuntos/editais",
@@ -570,6 +577,48 @@ def collect_fiec(session: requests.Session) -> list[Notice]:
     return notices
 
 
+def collect_atlantico(session: requests.Session) -> list[Notice]:
+    """Read every published Instituto Atlântico job from the InHire public careers API.
+
+    The job list only has each job's title and place, so each job's detail is also read for its
+    description, publication date and contract type.
+    """
+    headers = {"X-Tenant": ATLANTICO_INHIRE_TENANT}
+    response = session.get(INHIRE_API_URL, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    careers_page = response.json()
+    if "jobsPage" not in careers_page:
+        raise ValueError(f"No job list (jobsPage) in the InHire careers page of {ATLANTICO_INHIRE_TENANT!r}")
+
+    notices = []
+    for job in careers_page["jobsPage"]:
+        if job.get("status") != "published":
+            continue
+        detail_response = session.get(
+            f"{INHIRE_API_URL}/{job['jobId']}", headers=headers, timeout=REQUEST_TIMEOUT_SECONDS
+        )
+        detail_response.raise_for_status()
+        job_detail = detail_response.json()
+        workplace_type = job.get("workplaceType") or job_detail.get("workplaceType") or ""
+        summary_parts = [
+            INHIRE_WORKPLACE_TYPES.get(workplace_type, workplace_type),
+            job.get("location") or "",
+            ", ".join(job_detail.get("contractType") or []),
+            html_to_text(job_detail.get("description") or "")[:500],
+        ]
+        notices.append(
+            Notice(
+                source="Atlântico",
+                title=(job.get("displayName") or job_detail.get("displayName") or "").strip(),
+                link=ATLANTICO_JOB_PAGE_URL.format(job_id=job["jobId"]),
+                published=(job_detail.get("publishedAt") or "")[:10],
+                summary=" | ".join(part for part in summary_parts if part),
+            )
+        )
+    notices.sort(key=lambda notice: notice.published, reverse=True)
+    return notices
+
+
 def normalize_for_matching(text: str) -> str:
     """Lower-case the text and strip its accents, e.g. "Concurso PÚBLICO" -> "concurso publico"."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
@@ -681,6 +730,7 @@ COLLECTORS = {
     "inpe": collect_inpe,
     "cti": collect_cti,
     "fiec": collect_fiec,
+    "atlantico": collect_atlantico,
     "dou": collect_dou,
 }
 
