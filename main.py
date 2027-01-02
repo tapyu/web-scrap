@@ -13,11 +13,19 @@ Sources:
     - IFCE "Trabalhe no IFCE" selections: https://portal.ifce.edu.br/processos-seletivos/buscar/?tipo=3
     - UFCA professor editais: https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/
     - INPE open opportunities: https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos
+    - CTI Renato Archer PCI editais: https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais
+    - CTI Renato Archer editais: https://www.gov.br/cti/pt-br/assuntos/editais
+    - Diário Oficial da União, sections 1 and 3: https://www.in.gov.br/leiturajornal?secao=do1&data=DD-MM-AAAA
 
 The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC) are read through their RSS
 feeds. PRPPG, GTEL, UNILAB and IFCE keep their notices on a static page, which is parsed as
 HTML. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
-first page (newest 20 items) is parsed as HTML. The FCPC site is a JavaScript app, so its public JSON API is queried directly. UFCA lists
+first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
+documents grouped by process on two gov.br pages, which are parsed as HTML; its main PCI page
+(https://www.gov.br/cti/pt-br/programas-de-bolsas/pci) only shows the PCI editais page in a
+tab. The Diário Oficial da União embeds each day's section as JSON in its reading page; only
+professor or researcher selections are kept from the ~500 (section 1) and ~2,500 (section 3)
+daily items. The FCPC site is a JavaScript app, so its public JSON API is queried directly. UFCA lists
 its editais as WordPress subpages, which are read through the WordPress REST API.
 
 Every collected notice is kept in a SQLite database, keyed by its link, so notices that
@@ -63,6 +71,23 @@ UFCA_PAGES_API_URL = "https://www.ufca.edu.br/wp-json/wp/v2/pages"
 UFCA_PROFESSOR_PAGE_ID = 3578  # https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/
 UFCA_CURRENT_EDITAIS_TITLE = "Editais Vigentes"
 INPE_OPPORTUNITIES_URL = "https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos"
+DOU_SECTION_URL = "https://www.in.gov.br/leiturajornal?secao={section}&data={date}"  # date as DD-MM-YYYY
+# Section code -> (source label, whether only editais are kept). Section 3 publishes the editais
+# of selections among thousands of contracts and bids, so it is narrowed to editais. Section 1
+# publishes selections as portarias (authorizations, final results), so every type is kept there.
+DOU_SECTIONS = {"do1": ("DOU - Seção 1", False), "do3": ("DOU - Seção 3", True)}
+DOU_ARTICLE_URL = "https://www.in.gov.br/web/dou/-/{url_title}"
+# Days read on each run, today included: covers weekends and a missed run.
+DOU_DAYS_TO_READ = 3
+# An item is kept when it names a selection and a professor or researcher position (and, in
+# section 3, is an edital other than a notification). Only the item's opening text is available, so a match further
+# down the edital is missed.
+DOU_SELECTION_PATTERN = re.compile(r"concurso p[úu]blico|processo seletivo", re.IGNORECASE)
+DOU_POSITION_PATTERN = re.compile(r"professor|docente|magist[ée]rio|pesquisador", re.IGNORECASE)
+CTI_EDITAIS_PAGES = {
+    "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
+    "CTI - Editais": "https://www.gov.br/cti/pt-br/assuntos/editais",
+}
 
 # The *.ufc.br servers send the wrong intermediate certificate, so their chain cannot be
 # verified with a standard CA bundle. Browsers download the right one from the URL in the
@@ -405,6 +430,108 @@ def collect_inpe(session: requests.Session) -> list[Notice]:
     return notices
 
 
+def parse_brazilian_date(text: str) -> str:
+    """Return the first DD/MM/YYYY or DD/MM/YY date in the text as ISO 8601, or "" when there is none."""
+    date_match = re.search(r"\b(\d{2})/(\d{2})/(\d{4}|\d{2})\b", text)
+    if date_match is None:
+        return ""
+    day, month, year = date_match.groups()
+    if len(year) == 2:
+        year = "20" + year
+    try:
+        return date(int(year), int(month), int(day)).isoformat()
+    except ValueError:
+        return ""
+
+
+def collect_cti(session: requests.Session) -> list[Notice]:
+    """Read CTI Renato Archer's PCI editais and general editais pages.
+
+    Both pages list one document per list item (call, annex, result...), under a heading that
+    names its process, such as "PROCESSO SELETIVO - EDITAL 03/2026". Year headings such as
+    "==> 2026" only split the page and are skipped. An item's date, when it has one, is in its
+    text, e.g. "Resultado Final - 02/12/26".
+    """
+    notices = []
+    for source, page_url in CTI_EDITAIS_PAGES.items():
+        response = session.get(page_url, timeout=REQUEST_TIMEOUT_SECONDS)
+        response.raise_for_status()
+        page = BeautifulSoup(response.text, "html.parser")
+        for list_item in page.select("#page-document li"):
+            document_link = list_item.find("a", href=True)
+            if document_link is None:
+                continue
+            process_name = ""
+            for heading in list_item.find_all_previous(["h2", "h3", "h4", "p"]):
+                heading_text = heading.get_text(" ", strip=True)
+                if heading_text and not heading_text.startswith("=") and heading.find_parent("li") is None:
+                    process_name = heading_text.rstrip(":").strip()
+                    break
+            item_text = list_item.get_text(" ", strip=True)
+            # Some items repeat their process name; prefixing it again would only double the title.
+            is_process_in_item = process_name.upper() in item_text.upper() or item_text.upper() in process_name.upper()
+            notices.append(
+                Notice(
+                    source=source,
+                    title=item_text if not process_name or is_process_in_item else f"{process_name}: {item_text}",
+                    link=urljoin(page_url, document_link["href"]),
+                    published=parse_brazilian_date(item_text),
+                    summary="",
+                )
+            )
+    return notices
+
+
+def collect_dou(session: requests.Session) -> list[Notice]:
+    """Read the Diário Oficial da União sections 1 and 3 of the last days and keep professor/researcher selections.
+
+    The reading page embeds the day's items as JSON in a <script id="params"> tag; a day without
+    an edition (weekends, holidays) has no items.
+    """
+    notices = []
+    for section_code, (source, is_edital_required) in DOU_SECTIONS.items():
+        for days_ago in range(DOU_DAYS_TO_READ):
+            edition_date = date.today() - timedelta(days=days_ago)
+            notices += read_dou_section_day(session, section_code, source, is_edital_required, edition_date)
+    return notices
+
+
+def read_dou_section_day(
+    session: requests.Session, section_code: str, source: str, is_edital_required: bool, edition_date: date
+) -> list[Notice]:
+    """Read one day of one DOU section and return its professor/researcher selections."""
+    response = session.get(
+        DOU_SECTION_URL.format(section=section_code, date=edition_date.strftime("%d-%m-%Y")),
+        timeout=REQUEST_TIMEOUT_SECONDS,
+    )
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+    params_script = page.find("script", id="params")
+    if params_script is None:
+        raise ValueError(f"DOU {section_code} page of {edition_date} has no embedded items")
+
+    notices = []
+    for item in json.loads(params_script.string).get("jsonArray", []):
+        item_text = item["content"]
+        is_edital = item["artType"].startswith("Edital") and item["artType"] != "Edital de Notificação"
+        if is_edital_required and not is_edital:
+            continue
+        if not (DOU_SELECTION_PATTERN.search(item_text) and DOU_POSITION_PATTERN.search(item_text)):
+            continue
+        hierarchy = item["hierarchyList"]
+        institution_name = hierarchy[1] if len(hierarchy) > 1 else item["hierarchyStr"]
+        notices.append(
+            Notice(
+                source=source,
+                title=f"{institution_name}: {item['title']}",
+                link=DOU_ARTICLE_URL.format(url_title=item["urlTitle"]),
+                published=parse_brazilian_date(item["pubDate"]),
+                summary=item_text,
+            )
+        )
+    return notices
+
+
 def is_from_year(notice: Notice, year: int) -> bool:
     """Tell whether a notice belongs to the given year.
 
@@ -430,6 +557,8 @@ COLLECTORS = {
     "ifce": collect_ifce,
     "ufca": collect_ufca,
     "inpe": collect_inpe,
+    "cti": collect_cti,
+    "dou": collect_dou,
 }
 
 
