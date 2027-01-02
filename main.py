@@ -80,6 +80,8 @@ GTEL_OPEN_CALLS_URL = "https://gtel.ufc.br/inscricoes-abertas/"
 # Unstable sites: when they are down (timeout, connection failure or 5xx server error), this is
 # logged as a warning and does not fail the run.
 SOURCES_WITH_IGNORED_OUTAGES = {"gtel", "fcpc"}
+# Stored labels of the sources whose label is not their upper-cased name (see delete_old_notices).
+SOURCE_LABELS = {"atlantico": "Atlântico", "insightlab": "Insight Lab", "great": "GREat"}
 LESC_FEED_URL = "https://www.lesc-lab.com.br/feed/"
 FAIFCE_EDITAIS_FEED_URL = "https://faifce.ifce.edu.br/editais-bolsas/feed/"
 FCPC_API_URL = "https://api.fcpc.adsr.com.br/candidate-area/selective-process/"
@@ -1056,14 +1058,15 @@ def delete_old_notices(
     none. Notices still found on their site are kept even when old: deleting them would only
     make the next run insert them again as new. Notices of sources that failed this run are
     kept too, since the run could not see whether they are still on their site. A source name
-    such as "progep" matches the stored labels "PROGEP" and "PROGEP - <category>".
+    such as "progep" matches the stored labels "PROGEP" and "PROGEP - <category>"; the names in
+    SOURCE_LABELS match their own label instead.
     """
     cutoff_date = (datetime.fromisoformat(run_timestamp).date() - timedelta(days=retention_days)).isoformat()
     failed_source_condition = ""
     query_parameters: dict[str, str] = {"cutoff_date": cutoff_date, "run_timestamp": run_timestamp}
     for index, source_name in enumerate(sorted(failed_source_names)):
         failed_source_condition += f" AND source != :failed_{index} AND source NOT LIKE :failed_{index} || ' - %'"
-        query_parameters[f"failed_{index}"] = source_name.upper()
+        query_parameters[f"failed_{index}"] = SOURCE_LABELS.get(source_name, source_name.upper())
     with connection:
         cursor = connection.execute(
             f"""
