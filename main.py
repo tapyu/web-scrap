@@ -17,7 +17,6 @@ Sources:
     - CTI Renato Archer PCI editais: https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais
     - CTI Renato Archer editais: https://www.gov.br/cti/pt-br/assuntos/editais
     - FAIFCE (IFCE foundation) scholarship editais: https://faifce.ifce.edu.br/editais-bolsas/
-    - FIEC (SENAI, SESI, IEL) job openings: https://fiec.selecty.com.br/search
     - Instituto Atlântico job openings: https://atlantico.inhire.app/vagas
     - FUNCAP editais: https://montenegro.funcap.ce.gov.br/sugba/script/con_edt_externo7.php?cnpj=00078007000126
     - Insight Lab/UFC open positions: https://www.insightlab.ufc.br/vagas/
@@ -46,7 +45,7 @@ and vacancies) and professor/researcher selections; from its ~2,500 daily items,
 editais of concursos and selections for professor, researcher, tecnologista, engineer, technician
 and science-and-technology analyst positions. ITA (www.ita.br) sits behind a Cloudflare
 challenge that refuses scripts, so its concursos for professor, researcher, tecnologista and
-technician are caught in section 3 of the Diário Oficial instead. No filter by state or field is applied here. The FCPC, FIEC (Selecty) and Instituto Atlântico (InHire) sites are JavaScript apps, so their
+technician are caught in section 3 of the Diário Oficial instead. No filter by state or field is applied here. The FCPC and Instituto Atlântico (InHire) sites are JavaScript apps, so their
 public JSON APIs are queried directly. UFCA lists
 its editais as WordPress subpages, which are read through the WordPress REST API.
 
@@ -150,26 +149,6 @@ DOU_APPOINTMENT_ONLY_PATTERN = re.compile(
     r"autoriz\w* (a )?nomeac|nomeac\w* d[eo]s? candidatos aprovados|prorrog\w* (o )?prazo de validade"
 )
 DOU_NEW_CONCURSO_PATTERN = re.compile(r"realizacao de concursos?")
-FIEC_VACANCY_API_URL = "https://fiec.selecty.com.br/backend/vacancy"
-FIEC_VACANCY_PAGE_URL = "https://fiec.selecty.com.br/vaga/{vacancy_id}"
-FIEC_VACANCIES_PER_PAGE = 50
-FIEC_MAX_PAGES = 20
-FIEC_HOME_URL = "https://fiec.selecty.com.br/"
-FIEC_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    ),
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
-    "Accept-Encoding": "gzip, deflate, br",
-    "Content-Type": "application/json",
-    "Origin": "https://fiec.selecty.com.br",
-    "Referer": "https://fiec.selecty.com.br/",
-    "Sec-Fetch-Dest": "empty",
-    "Sec-Fetch-Mode": "cors",
-    "Sec-Fetch-Site": "same-origin",
-}
 INHIRE_API_URL = "https://api.inhire.app/job-posts/public/pages"
 ATLANTICO_INHIRE_TENANT = "atlantico"
 # The careers page also accepts a name slug after the job id, but the slug follows the job's
@@ -694,53 +673,6 @@ def collect_cti(session: requests.Session) -> list[Notice]:
     return notices
 
 
-def collect_fiec(session: requests.Session) -> list[Notice]:
-    """Read every open FIEC job opening from the Selecty portal's search API, page by page.
-
-    The Selecty API answers 403 to requests that do not look like a real browser. To avoid that,
-    the session first visits the FIEC home page (obtaining the session cookie the site's front end
-    would have) and then sends the search POST with the full browser headers in FIEC_HEADERS.
-    The API answers a POST with a JSON body {"page": N, "limit": M}; an empty page ends the list.
-    """
-    notices = []
-    # Visit the home page first so the session gets the cookies a real browser would have.
-    session.get(FIEC_HOME_URL, headers=FIEC_HEADERS, timeout=REQUEST_TIMEOUT_SECONDS)
-    for page_number in range(1, FIEC_MAX_PAGES + 1):
-        response = session.post(
-            FIEC_VACANCY_API_URL,
-            json={"page": page_number, "limit": FIEC_VACANCIES_PER_PAGE},
-            headers=FIEC_HEADERS,
-            timeout=REQUEST_TIMEOUT_SECONDS,
-        )
-        response.raise_for_status()
-        vacancies = response.json().get("items", [])
-        if not vacancies:
-            break
-        for vacancy in vacancies:
-            location = ", ".join(part for part in (vacancy.get("city"), vacancy.get("state")) if part)
-            deadline_year, _, deadline_rest = (vacancy.get("finished_date") or "")[:10].partition("-")
-            deadline_month, _, deadline_day = deadline_rest.partition("-")
-            deadline = f"{deadline_day}/{deadline_month}/{deadline_year}" if deadline_day else ""
-            summary_parts = [
-                vacancy.get("company_name") or "",
-                location,
-                f"Salário: {vacancy['salary']}" if vacancy.get("salary") else "",
-                f"Inscrições até {deadline}" if deadline else "",
-                html_to_text(vacancy.get("activities") or ""),
-            ]
-            notices.append(
-                Notice(
-                    source="FIEC",
-                    title=vacancy["occupation"],
-                    link=FIEC_VACANCY_PAGE_URL.format(vacancy_id=vacancy["id"]),
-                    published=(vacancy.get("published_date") or "")[:10],
-                    summary=" | ".join(part for part in summary_parts if part),
-                )
-            )
-    notices.sort(key=lambda notice: notice.published, reverse=True)
-    return notices
-
-
 def collect_atlantico(session: requests.Session) -> list[Notice]:
     """Read every published Instituto Atlântico job from the InHire public careers API.
 
@@ -1094,7 +1026,6 @@ COLLECTORS = {
     "inpe": collect_inpe,
     "lna": collect_lna,
     "cti": collect_cti,
-    "fiec": collect_fiec,
     "atlantico": collect_atlantico,
     "funcap": collect_funcap,
     "insightlab": collect_insightlab,
