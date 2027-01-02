@@ -12,10 +12,12 @@ Sources:
     - UNILAB professor efetivo editais: https://unilab.edu.br/concurso-professor-efetivo/
     - IFCE "Trabalhe no IFCE" selections: https://portal.ifce.edu.br/processos-seletivos/buscar/?tipo=3
     - UFCA professor editais: https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/
+    - INPE open opportunities: https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos
 
 The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC) are read through their RSS
 feeds. PRPPG, GTEL, UNILAB and IFCE keep their notices on a static page, which is parsed as
-HTML. The FCPC site is a JavaScript app, so its public JSON API is queried directly. UFCA lists
+HTML. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
+first page (newest 20 items) is parsed as HTML. The FCPC site is a JavaScript app, so its public JSON API is queried directly. UFCA lists
 its editais as WordPress subpages, which are read through the WordPress REST API.
 
 Every collected notice is kept in a SQLite database, keyed by its link, so notices that
@@ -58,6 +60,7 @@ IFCE_SELECTIONS_URL = "https://portal.ifce.edu.br/processos-seletivos/buscar/?ti
 UFCA_PAGES_API_URL = "https://www.ufca.edu.br/wp-json/wp/v2/pages"
 UFCA_PROFESSOR_PAGE_ID = 3578  # https://www.ufca.edu.br/admissao/concursos-e-selecoes/docentes/
 UFCA_CURRENT_EDITAIS_TITLE = "Editais Vigentes"
+INPE_OPPORTUNITIES_URL = "https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-oportunidades/abertos"
 
 # The *.ufc.br servers send the wrong intermediate certificate, so their chain cannot be
 # verified with a standard CA bundle. Browsers download the right one from the URL in the
@@ -367,6 +370,39 @@ def collect_ufca(session: requests.Session) -> list[Notice]:
     return notices
 
 
+def collect_inpe(session: requests.Session) -> list[Notice]:
+    """Read the first page of INPE's open opportunities (scholarships, CLT selections, internships).
+
+    The list is sorted newest first, 20 items per page; the first page spans about two months,
+    which is enough for a daily run. Each item shows its publication date as DD/MM/YYYY.
+    """
+    response = session.get(INPE_OPPORTUNITIES_URL, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+
+    notices = []
+    for item in page.select("#content-core article.tileItem"):
+        title_link = item.select_one("h2.tileHeadline a[href]")
+        if title_link is None:
+            continue
+        published = ""
+        for byline_part in item.select(".summary-view-icon"):
+            if byline_part.select_one(".icon-day"):
+                published_text = byline_part.get_text(strip=True)
+                published = datetime.strptime(published_text, "%d/%m/%Y").date().isoformat()
+        description = item.select_one(".tileDescription")
+        notices.append(
+            Notice(
+                source="INPE",
+                title=title_link.get_text(" ", strip=True),
+                link=title_link["href"],
+                published=published,
+                summary=description.get_text(" ", strip=True) if description else "",
+            )
+        )
+    return notices
+
+
 def is_from_year(notice: Notice, year: int) -> bool:
     """Tell whether a notice belongs to the given year.
 
@@ -391,6 +427,7 @@ COLLECTORS = {
     "unilab": collect_unilab,
     "ifce": collect_ifce,
     "ufca": collect_ufca,
+    "inpe": collect_inpe,
 }
 
 
