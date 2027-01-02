@@ -2,7 +2,7 @@ name: Collect notices
 
 on:
   schedule:
-    - cron: "0 11 * * *" # every day at 08:00 in Fortaleza (UTC-3)
+    - cron: "0 11 * * 2" # every Tuesday at 08:00 in Fortaleza (UTC-3)
   workflow_dispatch:
 
 jobs:

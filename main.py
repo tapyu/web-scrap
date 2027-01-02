@@ -82,8 +82,8 @@ INPE_OPPORTUNITIES_URL = "https://www.gov.br/inpe/pt-br/assuntos/anuncio-de-opor
 DOU_SECTION_URL = "https://www.in.gov.br/leiturajornal?secao={section}&data={date}"  # date as DD-MM-YYYY
 DOU_SECTIONS = {"do1": "DOU - Seção 1", "do3": "DOU - Seção 3"}
 DOU_ARTICLE_URL = "https://www.in.gov.br/web/dou/-/{url_title}"
-# Days read on each run, today included: covers weekends and a missed run.
-DOU_DAYS_TO_READ = 3
+# Days read on each run, today included: covers the whole week between weekly runs.
+DOU_DAYS_TO_READ = 7
 # The patterns below run on the item's title, opening text and issuing body (hierarchyStr), in
 # lower case and without accents (see normalize_for_matching), so "Concurso Público" and
 # "CONCURSOS PUBLICOS" match alike. Only the opening text of each item is available, so a match
@@ -444,7 +444,7 @@ def collect_inpe(session: requests.Session) -> list[Notice]:
     """Read the first page of INPE's open opportunities (scholarships, CLT selections, internships).
 
     The list is sorted newest first, 20 items per page; the first page spans about two months,
-    which is enough for a daily run. Each item shows its publication date as DD/MM/YYYY.
+    which is enough for a weekly run. Each item shows its publication date as DD/MM/YYYY.
     """
     response = session.get(INPE_OPPORTUNITIES_URL, timeout=REQUEST_TIMEOUT_SECONDS)
     response.raise_for_status()
