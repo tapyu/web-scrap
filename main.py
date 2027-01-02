@@ -21,6 +21,7 @@ Sources:
     - FUNCAP editais: https://montenegro.funcap.ce.gov.br/sugba/script/con_edt_externo7.php?cnpj=00078007000126
     - Insight Lab/UFC open positions: https://www.insightlab.ufc.br/vagas/
     - GREat/UFC open positions: https://www.great.ufc.br/vagas/
+    - UECE/FUNECE professor and researcher selections, run by the CEV: https://www.cev.uece.br/
     - Diário Oficial da União, sections 1 and 3: https://www.in.gov.br/leiturajornal?secao=do1&data=DD-MM-AAAA
 
 The WordPress sites (PROGEP, PROGRAD, DETI, PPGETI, LESC, FAIFCE) are read through their RSS
@@ -28,7 +29,10 @@ feeds. PRPPG, GTEL, UNILAB and IFCE keep their notices on a static page, which i
 HTML. Insight Lab's positions page is parsed as HTML too, reading only its "Vagas Abertas" tab,
 and each open position's page is read for its profile, deadline and edital (the site's RSS
 feed has news, not positions). GREat's positions page is parsed as HTML, reading only its
-"Vagas Abertas" tab. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
+"Vagas Abertas" tab. The CEV (UECE) runs concursos for many bodies (vestibular, police, SEDUC,
+city halls); its professor categories' RSS feeds and its main feed, filtered to UECE/FUNECE
+professor and researcher selections, are read, along with the concursos listed on its home page,
+so a concurso is still found after its posts leave the feeds. INPE lists its open scholarships and selections on a gov.br (Plone) page, whose
 first page (newest 20 items) is parsed as HTML. CTI Renato Archer lists its editais as
 documents grouped by process on two gov.br pages, and FUNCAP lists its editais' documents
 grouped by edital on one Plataforma Montenegro page: both are parsed as HTML; its main PCI page
@@ -160,6 +164,22 @@ INSIGHTLAB_SUMMARY_FIELDS = (
 GREAT_VACANCIES_URL = "https://www.great.ufc.br/vagas/"
 GREAT_OPEN_TAB_TITLE = "Vagas Abertas"
 GREAT_NO_VACANCY_PATTERN = re.compile(r"n[ãa]o h[áa] vagas", re.IGNORECASE)
+CEV_HOME_URL = "https://www.cev.uece.br/"
+CEV_FEED_URL = "https://www.cev.uece.br/feed/"
+# WordPress categories of the UECE/FUNECE professor selections. "professor-temporario" and
+# "professor-indigena" hold SEDUC selections and are left out.
+CEV_PROFESSOR_CATEGORY_FEED_URLS = [
+    "https://www.cev.uece.br/category/professor-efetivo/feed/",
+    "https://www.cev.uece.br/category/professor-substituto/feed/",
+    "https://www.cev.uece.br/category/professor-visitante/feed/",
+]
+# Run on the normalized title (see normalize_for_matching) of main-feed posts and home-page concursos.
+CEV_POSITION_PATTERN = re.compile(
+    r"(professor(es)?|prof\.) (efetivo|adjunto|assistente|substituto|visitante)|pesquisador(a|es|as)?\b"
+)
+CEV_OTHER_EMPLOYER_PATTERN = re.compile(
+    r"seduc|prefeitura|municip|indigena|temporario|funceme|pmce|cbmce|pcce|seas|itapipoca|taua|caninde"
+)
 CTI_EDITAIS_PAGES = {
     "CTI - PCI": "https://www.gov.br/cti/pt-br/programas-de-bolsas/pci/editais",
     "CTI - Editais": "https://www.gov.br/cti/pt-br/assuntos/editais",
@@ -798,6 +818,53 @@ def read_great_panel(panel: Tag) -> list[Notice]:
     return notices
 
 
+def is_uece_position(title: str) -> bool:
+    """Tell whether a CEV title is about a UECE/FUNECE professor or researcher selection."""
+    normalized_title = normalize_for_matching(title)
+    return bool(CEV_POSITION_PATTERN.search(normalized_title)) and not CEV_OTHER_EMPLOYER_PATTERN.search(
+        normalized_title
+    )
+
+
+def collect_uece(session: requests.Session) -> list[Notice]:
+    """Read the UECE/FUNECE professor and researcher selections run by the CEV.
+
+    Three sources are merged, without repeating a link: every post of the CEV's professor
+    categories, the posts of its main feed (10 items) whose title names such a selection, and the
+    concursos of the home page list ("Concurso Professor Adjunto da Funece 2025") that do.
+    """
+    notices = []
+    for category_feed_url in CEV_PROFESSOR_CATEGORY_FEED_URLS:
+        notices.extend(fetch_rss_notices(session, category_feed_url, source="UECE"))
+    notices.extend(
+        notice for notice in fetch_rss_notices(session, CEV_FEED_URL, source="UECE") if is_uece_position(notice.title)
+    )
+
+    response = session.get(CEV_HOME_URL, timeout=REQUEST_TIMEOUT_SECONDS)
+    response.raise_for_status()
+    page = BeautifulSoup(response.text, "html.parser")
+    concurso_links = page.select(".ListagemProjetos ul.ListaEst a[href]")
+    if not concurso_links:
+        raise ValueError(f"No concurso list (.ListagemProjetos ul.ListaEst) found on {CEV_HOME_URL}")
+    for concurso_link in concurso_links:
+        concurso_title = concurso_link.get_text(" ", strip=True)
+        if is_uece_position(concurso_title):
+            notices.append(
+                Notice(
+                    source="UECE",
+                    title=concurso_title,
+                    link=urljoin(CEV_HOME_URL, concurso_link["href"]),
+                    published="",
+                    summary="Página do concurso na CEV/UECE",
+                )
+            )
+
+    unique_notices = {}
+    for notice in notices:
+        unique_notices.setdefault(notice.link, notice)
+    return sorted(unique_notices.values(), key=lambda notice: notice.published, reverse=True)
+
+
 def normalize_for_matching(text: str) -> str:
     """Lower-case the text and strip its accents, e.g. "Concurso PÚBLICO" -> "concurso publico"."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii").lower()
@@ -913,6 +980,7 @@ COLLECTORS = {
     "funcap": collect_funcap,
     "insightlab": collect_insightlab,
     "great": collect_great,
+    "uece": collect_uece,
     "dou": collect_dou,
 }
 
